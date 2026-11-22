@@ -1,15 +1,17 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { registerOpenApi } from './docs/openapi.js';
 import { AppError } from './errors/app-error.js';
 import { healthRoutes } from './routes/health.route.js';
+import { placesRoutes } from './routes/places.route.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: true,
   });
 
-  app.setErrorHandler((error, _request, reply) => {
+  // Centralized error handler mapping domain and validation errors to HTTP JSON responses
+  app.setErrorHandler((error: FastifyError | Error, _request, reply) => {
     if (error instanceof AppError) {
       return reply.status(error.statusCode).send({
         error: {
@@ -30,6 +32,17 @@ export async function buildApp(): Promise<FastifyInstance> {
       });
     }
 
+    // Handle Fastify built-in JSON Schema validation errors as 400 Bad Request
+    if ('validation' in error && error.validation) {
+      return reply.status(400).send({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: error.message,
+          details: error.validation,
+        },
+      });
+    }
+
     app.log.error(error);
     return reply.status(500).send({
       error: {
@@ -41,6 +54,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await registerOpenApi(app);
   await app.register(healthRoutes);
+  await app.register(placesRoutes);
 
   return app;
 }
