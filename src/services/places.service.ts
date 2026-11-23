@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { NotFoundError } from '../errors/app-error.js';
+import { env } from '../config/env.js';
+import { ConflictError, NotFoundError } from '../errors/app-error.js';
 import {
+  findNearbyPlace,
   findPlaceById,
   insertPlace,
   listPlacesFromDb,
@@ -13,9 +15,25 @@ import {
   type PlaceResponse,
 } from '../schemas/place.schema.js';
 
-// Validate and create a place immediately available without moderation
 export async function createPlace(input: CreatePlaceInput): Promise<PlaceResponse> {
   assertCategoryEnvironmentCompatible(input.category, input.environment);
+
+  // Check if another place already exists within the configured radius (default 100m)
+  const nearbyPlace = await findNearbyPlace(
+    input.lat,
+    input.lon,
+    env.DUPLICATE_RADIUS_METERS,
+  );
+
+  if (nearbyPlace) {
+    throw new ConflictError(
+      `A place already exists within ${env.DUPLICATE_RADIUS_METERS}m of the given coordinates`,
+      {
+        radiusMeters: env.DUPLICATE_RADIUS_METERS,
+        existingPlace: nearbyPlace,
+      },
+    );
+  }
 
   const now = new Date();
   return insertPlace({

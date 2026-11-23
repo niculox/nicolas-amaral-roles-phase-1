@@ -50,13 +50,13 @@ const errorResponseOpenApiSchema = {
 };
 
 export async function placesRoutes(app: FastifyInstance): Promise<void> {
-  // RN-01: Create a new place
+  // RN-01 & RN-03: Create a new place with geospatial duplicate check
   app.post(
     '/places',
     {
       schema: {
         tags: ['Places'],
-        summary: 'Create a new place (RN-01)',
+        summary: 'Create a new place (RN-01, RN-03)',
         body: {
           type: 'object',
           required: ['name', 'shortDescription', 'category', 'environment', 'lat', 'lon'],
@@ -100,6 +100,7 @@ export async function placesRoutes(app: FastifyInstance): Promise<void> {
         response: {
           201: placeResponseOpenApiSchema,
           400: errorResponseOpenApiSchema,
+          409: errorResponseOpenApiSchema,
           422: errorResponseOpenApiSchema,
           500: errorResponseOpenApiSchema,
         },

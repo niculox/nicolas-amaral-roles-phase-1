@@ -59,6 +59,28 @@ export function toPlaceResponse(doc: PlaceDocument): PlaceResponse {
   };
 }
 
+// Find the closest existing place within maxDistanceMeters using the 2dsphere index
+export async function findNearbyPlace(
+  lat: number,
+  lon: number,
+  maxDistanceMeters: number,
+): Promise<PlaceResponse | null> {
+  const doc = await getCollection().findOne({
+    location: {
+      $nearSphere: {
+        $geometry: toGeoJsonPoint({ lat, lon }),
+        $maxDistance: maxDistanceMeters,
+      },
+    },
+  });
+
+  if (!doc) {
+    return null;
+  }
+
+  return toPlaceResponse(doc);
+}
+
 // Insert a new place with GeoJSON Point coordinates
 export async function insertPlace(input: CreatePlaceRecordInput): Promise<PlaceResponse> {
   const doc: PlaceDocument = {
