@@ -4,8 +4,15 @@ import {
   createPlaceSchema,
   PLACE_CATEGORIES,
   PLACE_ENVIRONMENTS,
+  updatePlaceSchema,
 } from '../schemas/place.schema.js';
-import { createPlace, getPlaceById, listPlaces } from '../services/places.service.js';
+import {
+  createPlace,
+  getPlaceById,
+  listPlaces,
+  updatePlace,
+} from '../services/places.service.js';
+import { resolveTimezone } from '../utils/timezone.js';
 
 // Query params validation schema for listing places
 const listPlacesQuerySchema = z.object({
@@ -178,6 +185,61 @@ export async function placesRoutes(app: FastifyInstance): Promise<void> {
       const { id } = placeIdParamsSchema.parse(request.params);
       const place = await getPlaceById(id);
       return reply.status(200).send(place);
+    },
+  );
+
+  // RN-04 & RN-05: Partially update a place (max 1 successful edit per civil day)
+  app.patch(
+    '/places/:id',
+    {
+      schema: {
+        tags: ['Places'],
+        summary: 'Update a place partially (RN-04, RN-05)',
+        headers: {
+          type: 'object',
+          properties: {
+            'x-timezone': {
+              type: 'string',
+              description: 'Optional IANA timezone (defaults to America/Sao_Paulo)',
+              examples: ['America/Sao_Paulo'],
+            },
+          },
+        },
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+          },
+        },
+        body: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', minLength: 2, maxLength: 120 },
+            shortDescription: { type: 'string', minLength: 5, maxLength: 280 },
+            category: { type: 'string', enum: [...PLACE_CATEGORIES] },
+            environment: { type: 'string', enum: [...PLACE_ENVIRONMENTS] },
+            lat: { type: 'number', minimum: -90, maximum: 90 },
+            lon: { type: 'number', minimum: -180, maximum: 180 },
+          },
+        },
+        response: {
+          200: placeResponseOpenApiSchema,
+          400: errorResponseOpenApiSchema,
+          404: errorResponseOpenApiSchema,
+          409: errorResponseOpenApiSchema,
+          422: errorResponseOpenApiSchema,
+          500: errorResponseOpenApiSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = placeIdParamsSchema.parse(request.params);
+      const parsedBody = updatePlaceSchema.parse(request.body);
+      const timezone = resolveTimezone(request.headers['x-timezone']);
+
+      const updated = await updatePlace(id, parsedBody, timezone);
+      return reply.status(200).send(updated);
     },
   );
 }

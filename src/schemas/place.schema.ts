@@ -63,7 +63,27 @@ export const createPlaceSchema = z.object({
   lon: z.number().finite().min(-180).max(180),
 });
 
+// Partial update validation schema for RN-04 (at least one editable field required)
+export const updatePlaceSchema = z
+  .object({
+    name: z.string().trim().min(2, 'name must be at least 2 characters').max(120).optional(),
+    shortDescription: z
+      .string()
+      .trim()
+      .min(5, 'shortDescription must be at least 5 characters')
+      .max(280)
+      .optional(),
+    category: z.enum(PLACE_CATEGORIES).optional(),
+    environment: z.enum(PLACE_ENVIRONMENTS).optional(),
+    lat: z.number().finite().min(-90).max(90).optional(),
+    lon: z.number().finite().min(-180).max(180).optional(),
+  })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: 'At least one field must be provided for update',
+  });
+
 export type CreatePlaceInput = z.infer<typeof createPlaceSchema>;
+export type UpdatePlaceInput = z.infer<typeof updatePlaceSchema>;
 
 export interface PlaceResponse {
   id: string;

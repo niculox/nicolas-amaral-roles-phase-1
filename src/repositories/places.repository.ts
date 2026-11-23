@@ -28,6 +28,18 @@ export interface CreatePlaceRecordInput {
   updatedAt: Date;
 }
 
+export interface UpdatePlaceRecordInput {
+  name: string;
+  shortDescription: string;
+  category: PlaceCategory;
+  environment: PlaceEnvironment;
+  lat: number;
+  lon: number;
+  updatedAt: Date;
+  lastEditedAt: Date;
+  lastEditedTimezone: string;
+}
+
 export interface PlaceFilters {
   category?: PlaceCategory;
   environment?: PlaceEnvironment;
@@ -64,16 +76,23 @@ export async function findNearbyPlace(
   lat: number,
   lon: number,
   maxDistanceMeters: number,
+  excludeId?: string,
 ): Promise<PlaceResponse | null> {
-  const doc = await getCollection().findOne({
+  const filter: Filter<PlaceDocument> = {
     location: {
       $nearSphere: {
         $geometry: toGeoJsonPoint({ lat, lon }),
         $maxDistance: maxDistanceMeters,
       },
     },
-  });
+  };
 
+  // Exclude the place being edited so it does not conflict with itself
+  if (excludeId) {
+    filter.id = { $ne: excludeId };
+  }
+
+  const doc = await getCollection().findOne(filter);
   if (!doc) {
     return null;
   }
@@ -136,11 +155,45 @@ export async function listPlacesFromDb(
   };
 }
 
+// Find a raw place document including edit tracking metadata
+export async function findPlaceDocumentById(id: string): Promise<PlaceDocument | null> {
+  return getCollection().findOne({ id });
+}
+
 // Find a single place by its internal UUID
 export async function findPlaceById(id: string): Promise<PlaceResponse | null> {
-  const doc = await getCollection().findOne({ id });
+  const doc = await findPlaceDocumentById(id);
   if (!doc) {
     return null;
   }
   return toPlaceResponse(doc);
+}
+
+// Update place fields and record daily edit metadata
+export async function updatePlaceById(
+  id: string,
+  input: UpdatePlaceRecordInput,
+): Promise<PlaceResponse | null> {
+  const updatedDoc = await getCollection().findOneAndUpdate(
+    { id },
+    {
+      $set: {
+        name: input.name,
+        shortDescription: input.shortDescription,
+        category: input.category,
+        environment: input.environment,
+        location: toGeoJsonPoint({ lat: input.lat, lon: input.lon }),
+        updatedAt: input.updatedAt,
+        lastEditedAt: input.lastEditedAt,
+        lastEditedTimezone: input.lastEditedTimezone,
+      },
+    },
+    { returnDocument: 'after' },
+  );
+
+  if (!updatedDoc) {
+    return null;
+  }
+
+  return toPlaceResponse(updatedDoc);
 }
