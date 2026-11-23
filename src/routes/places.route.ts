@@ -5,7 +5,15 @@ import {
   PLACE_CATEGORIES,
   PLACE_ENVIRONMENTS,
 } from '../schemas/place.schema.js';
-import { createPlace } from '../services/places.service.js';
+import { createPlace, getPlaceById, listPlaces } from '../services/places.service.js';
+
+// Query params validation schema for listing places
+const listPlacesQuerySchema = z.object({
+  category: z.enum(PLACE_CATEGORIES).optional(),
+  environment: z.enum(PLACE_ENVIRONMENTS).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 // Route params schema for place lookup by id
 const placeIdParamsSchema = z.object({
@@ -102,6 +110,73 @@ export async function placesRoutes(app: FastifyInstance): Promise<void> {
       const parsedInput = createPlaceSchema.parse(request.body);
       const created = await createPlace(parsedInput);
       return reply.status(201).send(created);
+    },
+  );
+
+  // RN-02: Publicly list places with optional filters and pagination
+  app.get(
+    '/places',
+    {
+      schema: {
+        tags: ['Places'],
+        summary: 'List places publicly (RN-02)',
+        querystring: {
+          type: 'object',
+          properties: {
+            category: { type: 'string', enum: [...PLACE_CATEGORIES] },
+            environment: { type: 'string', enum: [...PLACE_ENVIRONMENTS] },
+            limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+            offset: { type: 'integer', minimum: 0, default: 0 },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            properties: {
+              items: { type: 'array', items: placeResponseOpenApiSchema },
+              total: { type: 'integer' },
+              limit: { type: 'integer' },
+              offset: { type: 'integer' },
+            },
+          },
+          400: errorResponseOpenApiSchema,
+          500: errorResponseOpenApiSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { category, environment, limit, offset } = listPlacesQuerySchema.parse(request.query);
+      const result = await listPlaces({ category, environment }, { limit, offset });
+      return reply.status(200).send(result);
+    },
+  );
+
+  // RN-02: Publicly get a single place by id
+  app.get(
+    '/places/:id',
+    {
+      schema: {
+        tags: ['Places'],
+        summary: 'Get place by id publicly (RN-02)',
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: {
+          200: placeResponseOpenApiSchema,
+          400: errorResponseOpenApiSchema,
+          404: errorResponseOpenApiSchema,
+          500: errorResponseOpenApiSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = placeIdParamsSchema.parse(request.params);
+      const place = await getPlaceById(id);
+      return reply.status(200).send(place);
     },
   );
 }

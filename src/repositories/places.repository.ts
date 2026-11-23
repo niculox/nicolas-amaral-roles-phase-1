@@ -1,4 +1,4 @@
-import type { Collection } from 'mongodb';
+import type { Collection, Filter } from 'mongodb';
 import type { PlaceCategory, PlaceEnvironment, PlaceResponse } from '../schemas/place.schema.js';
 import { fromGeoJsonPoint, toGeoJsonPoint, type GeoJsonPoint } from '../utils/geo.js';
 import { getDatabase } from './mongo-client.js';
@@ -26,6 +26,16 @@ export interface CreatePlaceRecordInput {
   lon: number;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface PlaceFilters {
+  category?: PlaceCategory;
+  environment?: PlaceEnvironment;
+}
+
+export interface PaginationParams {
+  limit: number;
+  offset: number;
 }
 
 // Return typed MongoDB collection for places
@@ -65,5 +75,50 @@ export async function insertPlace(input: CreatePlaceRecordInput): Promise<PlaceR
   };
 
   await getCollection().insertOne(doc);
+  return toPlaceResponse(doc);
+}
+
+// Query places with optional filters and pagination
+export async function listPlacesFromDb(
+  filters: PlaceFilters,
+  pagination: PaginationParams,
+): Promise<{ items: PlaceResponse[]; total: number; limit: number; offset: number }> {
+  const query: Filter<PlaceDocument> = {};
+
+  if (filters.category) {
+    query.category = filters.category;
+  }
+
+  if (filters.environment) {
+    query.environment = filters.environment;
+  }
+
+  const collection = getCollection();
+
+  // Execute data retrieval and total count concurrently
+  const [docs, total] = await Promise.all([
+    collection
+      .find(query)
+      .sort({ createdAt: -1 })
+      .skip(pagination.offset)
+      .limit(pagination.limit)
+      .toArray(),
+    collection.countDocuments(query),
+  ]);
+
+  return {
+    items: docs.map(toPlaceResponse),
+    total,
+    limit: pagination.limit,
+    offset: pagination.offset,
+  };
+}
+
+// Find a single place by its internal UUID
+export async function findPlaceById(id: string): Promise<PlaceResponse | null> {
+  const doc = await getCollection().findOne({ id });
+  if (!doc) {
+    return null;
+  }
   return toPlaceResponse(doc);
 }
