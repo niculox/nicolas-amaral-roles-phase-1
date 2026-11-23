@@ -1,4 +1,3 @@
-// src/services/places.service.ts
 import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { ConflictError, NotFoundError } from '../errors/app-error.js';
@@ -20,6 +19,7 @@ import {
 } from '../schemas/place.schema.js';
 import { fromGeoJsonPoint } from '../utils/geo.js';
 import { isSameCivilDay, toCivilDateString } from '../utils/timezone.js';
+import { deleteWeatherCacheByPlaceId } from '../repositories/weather-cache.repository.js';
 
 // Validate, check geospatial duplicates (RN-03), and create a place (RN-01)
 export async function createPlace(input: CreatePlaceInput): Promise<PlaceResponse> {
@@ -133,6 +133,10 @@ export async function updatePlace(
     lastEditedAt: now,
     lastEditedTimezone: timezone,
   });
+
+  if (input.lat !== undefined || input.lon !== undefined) {
+    await deleteWeatherCacheByPlaceId(id);
+  }
 
   if (!updated) {
     throw new NotFoundError(`Place with id "${id}" was not found`);

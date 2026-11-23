@@ -12,6 +12,7 @@ import {
   listPlaces,
   updatePlace,
 } from '../services/places.service.js';
+import { getPlaceWeather } from '../services/weather.service.js';
 import { resolveTimezone } from '../utils/timezone.js';
 
 // Query params validation schema for listing places
@@ -39,6 +40,31 @@ const placeResponseOpenApiSchema = {
     lon: { type: 'number', examples: [-40.8394] },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+const placeWeatherResponseOpenApiSchema = {
+  type: 'object',
+  properties: {
+    placeId: { type: 'string', format: 'uuid' },
+    placeName: { type: 'string' },
+    lat: { type: 'number' },
+    lon: { type: 'number' },
+    cached: { type: 'boolean' },
+    fetchedAt: { type: 'string', format: 'date-time' },
+    expiresAt: { type: 'string', format: 'date-time' },
+    weather: {
+      type: 'object',
+      properties: {
+        temperatureC: { type: 'number' },
+        apparentTemperatureC: { type: 'number' },
+        relativeHumidityPercent: { type: 'number' },
+        precipitationMm: { type: 'number' },
+        windSpeedKmh: { type: 'number' },
+        weatherCode: { type: 'integer' },
+        weatherDescription: { type: 'string' },
+      },
+    },
   },
 };
 
@@ -240,6 +266,36 @@ export async function placesRoutes(app: FastifyInstance): Promise<void> {
 
       const updated = await updatePlace(id, parsedBody, timezone);
       return reply.status(200).send(updated);
+    },
+  );
+
+  // RN-06 & RN-07: Get current weather for a place with MongoDB TTL cache
+  app.get(
+    '/places/:id/weather',
+    {
+      schema: {
+        tags: ['Places'],
+        summary: 'Get current weather for a place (RN-06, RN-07)',
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: {
+          200: placeWeatherResponseOpenApiSchema,
+          400: errorResponseOpenApiSchema,
+          404: errorResponseOpenApiSchema,
+          502: errorResponseOpenApiSchema,
+          500: errorResponseOpenApiSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = placeIdParamsSchema.parse(request.params);
+      const weather = await getPlaceWeather(id);
+      return reply.status(200).send(weather);
     },
   );
 }

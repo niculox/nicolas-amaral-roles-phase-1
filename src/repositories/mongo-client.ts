@@ -38,6 +38,6 @@ async function ensureIndexes(db: Db): Promise<void> {
   await placesCollection.createIndex({ location: '2dsphere' });
 
   const weatherCacheCollection = db.collection('weather_cache');
-  await weatherCacheCollection.createIndex({ coordKey: 1 }, { unique: true });
+  await weatherCacheCollection.createIndex({ placeId: 1 }, { unique: true });
   await weatherCacheCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 }
